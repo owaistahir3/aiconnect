@@ -48,3 +48,16 @@ test('a conversation whose calls all have results is returned as it is', () => {
   ];
   assert.equal(withInterruptedResults(messages), messages);
 });
+
+test('a result answers only the answer it follows, so a later call that reuses its id still gets one', () => {
+  const dreamy: ToolCall = { id: 'call_0', name: 'search_books', arguments: { mood: 'dreamy' } };
+  const cosy: ToolCall = { id: 'call_0', name: 'search_books', arguments: { mood: 'cosy' } };
+  const messages: ChatMessage[] = [
+    { role: 'user', content: 'Find one dreamy book, then one cosy book.' },
+    { role: 'assistant', content: '', toolCalls: [dreamy] },
+    result(dreamy, 'Piranesi'),
+    { role: 'assistant', content: '', toolCalls: [cosy] },
+  ];
+  assert.deepEqual(withInterruptedResults(messages), [...messages, result(cosy, INTERRUPTED_RESULT)]);
+  assert.deepEqual(withInterruptedResults(messages, true), messages);
+});

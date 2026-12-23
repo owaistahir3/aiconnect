@@ -36,22 +36,27 @@ export function waitingCalls(messages: ChatMessage[]): ToolCall[] {
 
 // The messages with an interrupted result after the results of each answer whose calls lack one, except the waiting
 // calls of the last answer when `leavesWaiting` says so. The results of an answer follow it, so each missing one joins
-// them before the next message that is not a tool result.
+// them before the next message that is not a tool result. A result answers only the answer it follows: providers that
+// omit ids number the calls of each response from `call_0`, so another answer's call may share the id.
 export function withInterruptedResults(messages: ChatMessage[], leavesWaiting = false): ChatMessage[] {
-  const answered = answeredIds(messages);
-  for (const call of leavesWaiting ? waitingCalls(messages) : []) {
-    answered.add(call.id);
-  }
+  const last = messages.findLastIndex((message) => message.role !== 'tool');
   const completed: ChatMessage[] = [];
   let missing: ChatMessage[] = [];
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     if (message.role !== 'tool') {
       completed.push(...missing);
       missing = [];
     }
     completed.push(message);
     if (message.role === 'assistant') {
-      missing = (message.toolCalls ?? []).filter((call) => !answered.has(call.id)).map(interruptedResult);
+      let end = index + 1;
+      while (messages[end]?.role === 'tool') {
+        end += 1;
+      }
+      const answered = answeredIds(messages.slice(index + 1, end));
+      missing = (message.toolCalls ?? [])
+        .filter((call) => !answered.has(call.id) && !(leavesWaiting && index === last))
+        .map(interruptedResult);
     }
   }
   completed.push(...missing);
